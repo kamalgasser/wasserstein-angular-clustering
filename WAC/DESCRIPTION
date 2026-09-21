@@ -1,0 +1,31 @@
+Package: WAC
+Title: Wasserstein-Aitchison Clustering of Extremal Dependence
+Version: 0.0.0.9000
+Authors@R: c(
+    person("Kamal", "Gasser",
+           email = "kamal.gasser@uclouvain.be",
+           role = c("aut", "cre")),
+    person("Johan", "Segers", role = "aut"),
+    person("Francesco", "Ragone", role = "aut"))
+Description: Clusters multivariate datasets according to their extremal
+    dependence structures using Wasserstein distances between empirical
+    angular distributions. Supports Aitchison and Euclidean simplex
+    geometries, partitioning around medoids, hierarchical clustering,
+    and silhouette diagnostics.
+License: MIT + file LICENSE
+Config/roxygen2/version: 8.1.0
+Encoding: UTF-8
+Roxygen: list(markdown = TRUE)
+Suggests: 
+    testthat (>= 3.0.0)
+Config/testthat/edition: 3
+Imports: 
+    cluster,
+    ggplot2,
+    lpSolve,
+    rlang,
+    transport,
+    utils
+Depends: 
+    R (>= 3.5)
+LazyData: true
