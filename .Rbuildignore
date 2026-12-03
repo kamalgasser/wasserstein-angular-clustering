@@ -2,3 +2,12 @@
 ^\.Rproj\.user$
 ^LICENSE\.md$
 ^analysis$
+^data-raw$
+^PROGRESS\.md$
+^asymptotic_mmd_p2_results$
+^bootstrap_k_selection_results$
+^\.Rhistory$
+^vignettes/\.Rhistory$
+^deliverables$
+^\.claude$
+^\.github$

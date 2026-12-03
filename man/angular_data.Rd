@@ -9,7 +9,10 @@ angular_data(
   id,
   vars,
   margins = c("empirical", "pareto"),
-  extreme_fraction = 0.1
+  extreme_fraction = 0.1,
+  ties = c("average", "random"),
+  seed = NULL,
+  quantile_type = 7L
 )
 }
 \arguments{
@@ -21,7 +24,7 @@ angular_data(
 columns. Large values must represent the extremes of interest.}
 
 \item{margins}{Either \code{"empirical"} (default), which transforms each
-margin separately within each entity using average ranks divided by
+margin separately within each entity using ranks divided by
 n + 1, followed by the standard Pareto transformation, or \code{"pareto"},
 which leaves supplied values unchanged. With \code{"pareto"}, values must
 be at least one and users must ensure the margins are standard Pareto.}
@@ -29,6 +32,24 @@ be at least one and users must ensure the margins are standard Pareto.}
 \item{extreme_fraction}{Fraction used to determine the radial threshold.
 Must be greater than zero and at most one. Threshold ties are included,
 so the retained fraction can exceed the requested fraction.}
+
+\item{ties}{How tied values are ranked when \code{margins = "empirical"}:
+\code{"average"} (default) assigns average ranks, whereas \code{"random"} breaks
+ties at random, so that tied observations receive distinct ranks within
+their tie block. Random tie-breaking is useful for margins with point
+masses, for example many zero values. Ignored when \code{margins = "pareto"}.}
+
+\item{seed}{Optional integer seed used when \code{ties = "random"}. When
+supplied, the ties of each entity are broken with an entity-specific
+seed derived from \code{seed} and the entity identifier, so the result for an
+entity does not depend on which other entities are analysed or on their
+order. The random-number state of the session is restored afterwards.
+When \code{NULL} (default), the current random-number stream is used.}
+
+\item{quantile_type}{Integer between 1 and 9 passed as \code{type} to
+\code{\link[stats:quantile]{stats::quantile()}} when computing the radial threshold. The default,
+\code{7}, is the R default. The Swiss catchment application of the
+accompanying paper uses \code{8}.}
 }
 \value{
 An object of class \code{angular_data}: a named list with one element
@@ -40,6 +61,15 @@ the \code{"settings"} attribute.
 \description{
 Computes radial and angular coordinates for each entity and selects
 observations at or above an entity-specific radial threshold.
+}
+\details{
+Within each entity, observations are used in the order in which they
+appear in \code{data}. When \code{ties = "random"}, this order matters for the
+random draws, so time-series data should be sorted chronologically
+within each entity.
+
+Serially dependent exceedances can be reduced to one observation per
+extreme event with \code{\link[=decluster_runs]{decluster_runs()}}.
 }
 \examples{
 example_data <- data.frame(

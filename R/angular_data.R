@@ -11,10 +11,34 @@
 #'   Must be greater than zero and at most one. Threshold ties are included,
 #'   so the retained fraction can exceed the requested fraction.
 #' @param margins Either `"empirical"` (default), which transforms each
-#'   margin separately within each entity using average ranks divided by
+#'   margin separately within each entity using ranks divided by
 #'   n + 1, followed by the standard Pareto transformation, or `"pareto"`,
 #'   which leaves supplied values unchanged. With `"pareto"`, values must
 #'   be at least one and users must ensure the margins are standard Pareto.
+#' @param ties How tied values are ranked when `margins = "empirical"`:
+#'   `"average"` (default) assigns average ranks, whereas `"random"` breaks
+#'   ties at random, so that tied observations receive distinct ranks within
+#'   their tie block. Random tie-breaking is useful for margins with point
+#'   masses, for example many zero values. Ignored when `margins = "pareto"`.
+#' @param seed Optional integer seed used when `ties = "random"`. When
+#'   supplied, the ties of each entity are broken with an entity-specific
+#'   seed derived from `seed` and the entity identifier, so the result for an
+#'   entity does not depend on which other entities are analysed or on their
+#'   order. The random-number state of the session is restored afterwards.
+#'   When `NULL` (default), the current random-number stream is used.
+#' @param quantile_type Integer between 1 and 9 passed as `type` to
+#'   [stats::quantile()] when computing the radial threshold. The default,
+#'   `7`, is the R default. The Swiss catchment application of the
+#'   accompanying paper uses `8`.
+#'
+#' @details
+#' Within each entity, observations are used in the order in which they
+#' appear in `data`. When `ties = "random"`, this order matters for the
+#' random draws, so time-series data should be sorted chronologically
+#' within each entity.
+#'
+#' Serially dependent exceedances can be reduced to one observation per
+#' extreme event with [decluster_runs()].
 #'
 #' @return An object of class `angular_data`: a named list with one element
 #'   per entity. Each element contains `radial`, `theta`, `threshold`,
@@ -46,8 +70,22 @@ angular_data <- function(data,
                          id,
                          vars,
                          margins = c("empirical", "pareto"),
-                         extreme_fraction = 0.10) {
+                         extreme_fraction = 0.10,
+                         ties = c("average", "random"),
+                         seed = NULL,
+                         quantile_type = 7L) {
   margins <- match.arg(margins)
+  ties <- match.arg(ties)
+
+  if (!is.null(seed) &&
+      (!is.numeric(seed) || length(seed) != 1L || !is.finite(seed))) {
+    stop("seed must be NULL or one finite number.", call. = FALSE)
+  }
+
+  if (!is.numeric(quantile_type) || length(quantile_type) != 1L ||
+      !quantile_type %in% 1:9) {
+    stop("quantile_type must be an integer between 1 and 9.", call. = FALSE)
+  }
 
 
   if (!is.data.frame(data)) {
@@ -169,13 +207,36 @@ angular_data <- function(data,
 
   if (margins == "empirical") {
 
-    pareto_data <- lapply(grouped_data, function(x) {
+    if (ties == "random" && !is.null(seed)) {
+      # Restore the caller's random-number state on exit.
+      had_seed <- exists(".Random.seed", envir = globalenv(),
+                         inherits = FALSE)
+      if (had_seed) {
+        old_seed <- get(".Random.seed", envir = globalenv(),
+                        inherits = FALSE)
+      }
+      on.exit({
+        if (had_seed) {
+          assign(".Random.seed", old_seed, envir = globalenv())
+        } else if (exists(".Random.seed", envir = globalenv(),
+                          inherits = FALSE)) {
+          rm(".Random.seed", envir = globalenv())
+        }
+      }, add = TRUE)
+    }
+
+    pareto_data <- lapply(entities, function(entity) {
+      x <- grouped_data[[entity]]
       n <- nrow(x)
+
+      if (ties == "random" && !is.null(seed)) {
+        set.seed(entity_seed(seed, entity))
+      }
 
       u <- vapply(
         seq_len(ncol(x)),
         function(j) {
-          rank(x[, j], ties.method = "average") / (n + 1)
+          rank(x[, j], ties.method = ties) / (n + 1)
         },
         numeric(n)
       )
@@ -184,6 +245,8 @@ angular_data <- function(data,
 
       1 / (1 - u)
     })
+
+    names(pareto_data) <- entities
 
   } else {
 
@@ -205,7 +268,7 @@ angular_data <- function(data,
       stats::quantile(
         radial,
         probs = 1 - extreme_fraction,
-        type = 7
+        type = quantile_type
       )
     )
 
@@ -226,17 +289,58 @@ angular_data <- function(data,
     variables = vars,
     id = id,
     margins = margins,
-    extreme_fraction = extreme_fraction
+    extreme_fraction = extreme_fraction,
+    ties = if (margins == "empirical") ties else NULL,
+    seed = if (margins == "empirical" && ties == "random") seed else NULL,
+    quantile_type = as.integer(quantile_type)
   )
 
   class(angular_results) <- c("angular_data", "list")
-  return(angular_results)
+  angular_results
+}
 
+# Entity-specific seed derived from a master seed and an entity identifier.
+# It makes the random tie-breaking of one entity independent of the other
+# entities (identical to the construction used for the paper's Swiss
+# catchment application).
+entity_seed <- function(master_seed, entity) {
+  chars <- utf8ToInt(enc2utf8(as.character(entity)))
+  id_hash <- sum(chars * seq_along(chars))
 
+  as.integer(
+    (as.double(master_seed) + as.double(id_hash) * 1009) %% 2147483000
+  )
+}
 
+#' Subset Angular Data
+#'
+#' Selects entities of an `angular_data` object while keeping its class and
+#' preparation settings.
+#'
+#' @param x An angular_data object.
+#' @param i Entity names, positions, or a logical vector.
+#' @return An `angular_data` object containing the selected entities.
+#' @examples
+#' example_data <- data.frame(
+#'   station = rep(c("A", "B", "C"), each = 4),
+#'   x = c(1, 2, 3, 4, 2, 3, 4, 5, 1, 3, 2, 4),
+#'   y = c(2, 3, 4, 5, 1, 4, 2, 6, 2, 1, 4, 3)
+#' )
+#'
+#' angular <- angular_data(example_data, "station", c("x", "y"))
+#' angular[c("A", "C")]
+#' @export
+`[.angular_data` <- function(x, i) {
+  settings <- attr(x, "settings")
+  result <- unclass(x)[i]
 
-  invisible(NULL)
+  if (anyNA(names(result))) {
+    stop("Unknown entities selected.", call. = FALSE)
+  }
 
+  attr(result, "settings") <- settings
+  class(result) <- class(x)
+  result
 }
 
 #' Print Angular Data
@@ -256,6 +360,17 @@ print.angular_data <- function(x, ...) {
     "Margins:", settings$margins,
     "| Requested extreme fraction:", settings$extreme_fraction, "\n"
   )
+
+  if (identical(settings$ties, "random")) {
+    cat("Ties broken at random",
+        if (!is.null(settings$seed)) paste0("(seed ", settings$seed, ")"),
+        "\n")
+  }
+
+  if (!is.null(settings$declustering)) {
+    cat("Runs declustering: run length", settings$declustering$run_length,
+        "| extremes are event maxima\n")
+  }
 
   overview <- data.frame(
     entity = names(x),

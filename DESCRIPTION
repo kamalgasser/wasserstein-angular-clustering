@@ -1,6 +1,6 @@
 Package: WAC
 Title: Wasserstein-Aitchison Clustering of Extremal Dependence
-Version: 0.0.0.9000
+Version: 0.0.0.9001
 Authors@R: c(
     person("Kamal", "Gasser",
            email = "kamal.gasser@uclouvain.be",
@@ -10,13 +10,21 @@ Authors@R: c(
 Description: Clusters multivariate datasets according to their extremal
     dependence structures using Wasserstein distances between empirical
     angular distributions. Supports Aitchison and Euclidean simplex
-    geometries, partitioning around medoids, hierarchical clustering,
-    and silhouette diagnostics.
+    geometries, randomized tie-breaking for margins with point masses,
+    runs declustering of serially dependent extremes, partitioning around
+    medoids, hierarchical clustering, and silhouette diagnostics. Includes
+    data for an international equity-market application and for a
+    rain-snowmelt-runoff application to Swiss catchments derived from
+    CAMELS-CH (Hoege et al. 2023, <doi:10.5194/essd-15-5755-2023>).
 License: MIT + file LICENSE
 Config/roxygen2/version: 8.1.0
 Encoding: UTF-8
 Roxygen: list(markdown = TRUE)
 Suggests: 
+    ggrepel,
+    knitr,
+    ragg,
+    rmarkdown,
     testthat (>= 3.0.0)
 Config/testthat/edition: 3
 Imports: 
@@ -29,3 +37,5 @@ Imports:
 Depends: 
     R (>= 3.5)
 LazyData: true
+LazyDataCompression: xz
+VignetteBuilder: knitr

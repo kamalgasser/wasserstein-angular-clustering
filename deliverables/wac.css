@@ -1,0 +1,321 @@
+/* ---------------------------------------------------------------------------
+   WAC vignette stylesheet
+   A light, self-contained academic style: no web fonts, no external assets.
+   --------------------------------------------------------------------------- */
+
+:root {
+  --text: #1d2330;
+  --muted: #5b6474;
+  --accent: #1f4e79;
+  --accent-soft: #e8eef5;
+  --rule: #d8dde5;
+  --code-bg: #f6f7f9;
+  --serif: Charter, "Bitstream Charter", Cambria, "Iowan Old Style",
+           "Sitka Text", Georgia, serif;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue",
+          Arial, sans-serif;
+  --mono: ui-monospace, "Cascadia Mono", "SFMono-Regular", Menlo, Consolas,
+          "Liberation Mono", monospace;
+}
+
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  background: #ffffff;
+  color: var(--text);
+  font-family: var(--serif);
+  font-size: 17px;
+  line-height: 1.62;
+  font-variant-numeric: lining-nums;
+  max-width: 50rem;
+  margin: 0 auto;
+  padding: 2.5rem 1.25rem 4rem;
+}
+
+p { margin: 0 0 1.05em; }
+
+/* ---- Title block -------------------------------------------------------- */
+
+#header { margin-bottom: 2.2rem; }
+
+h1.title {
+  font-family: var(--sans);
+  font-size: 2.05rem;
+  font-weight: 650;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  color: var(--text);
+  margin: 0 0 0.35rem;
+  border: 0;
+}
+
+h3.subtitle {
+  font-family: var(--serif);
+  font-size: 1.15rem;
+  font-style: italic;
+  font-weight: 400;
+  color: var(--muted);
+  margin: 0 0 1rem;
+  border: 0;
+  padding: 0;
+}
+
+h4.author, h4.date {
+  font-family: var(--sans);
+  font-size: 0.9rem;
+  font-weight: 450;
+  color: var(--muted);
+  margin: 0.1rem 0;
+}
+
+/* ---- Headings ----------------------------------------------------------- */
+
+h1, h2, h3, h4 {
+  font-family: var(--sans);
+  color: var(--text);
+  line-height: 1.3;
+}
+
+h1 {
+  font-size: 1.6rem;
+  font-weight: 650;
+  margin: 3.2rem 0 1rem;
+  padding-bottom: 0.35rem;
+  border-bottom: 2px solid var(--accent);
+}
+
+h2 {
+  font-size: 1.25rem;
+  font-weight: 620;
+  margin: 2.3rem 0 0.75rem;
+}
+
+h3 {
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: var(--accent);
+  margin: 1.8rem 0 0.6rem;
+}
+
+.header-section-number {
+  color: var(--accent);
+  margin-right: 0.45em;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- Table of contents -------------------------------------------------- */
+
+#TOC {
+  font-family: var(--sans);
+  font-size: 0.92rem;
+  background: #fafbfc;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  padding: 1rem 1.4rem 0.8rem;
+  margin: 0 0 2.5rem;
+}
+
+#TOC::before {
+  content: "Contents";
+  display: block;
+  font-weight: 650;
+  font-size: 0.78rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 0.5rem;
+}
+
+#TOC ul { list-style: none; margin: 0; padding-left: 0; }
+#TOC ul ul { padding-left: 1.6rem; margin: 0.1rem 0 0.35rem; }
+#TOC li { margin: 0.15rem 0; }
+#TOC > ul > li > a { font-weight: 600; }
+#TOC a { color: var(--text); text-decoration: none; }
+#TOC a:hover { color: var(--accent); text-decoration: underline; }
+#TOC .toc-section-number { color: var(--accent); margin-right: 0.35em; }
+
+/* ---- Links -------------------------------------------------------------- */
+
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+/* ---- Code --------------------------------------------------------------- */
+
+code {
+  font-family: var(--mono);
+  font-size: 0.86em;
+  color: #24292f;
+  background: var(--code-bg);
+  border-radius: 3px;
+  padding: 0.08em 0.3em;
+}
+
+pre {
+  font-family: var(--mono);
+  font-size: 0.8rem;
+  line-height: 1.5;
+  background: var(--code-bg);
+  border: 1px solid #e6e9ee;
+  border-left: 3px solid var(--accent);
+  border-radius: 4px;
+  padding: 0.8rem 1rem;
+  margin: 0 0 1.3rem;
+  overflow-x: auto;
+}
+
+pre code {
+  background: transparent;
+  padding: 0;
+  font-size: inherit;
+  white-space: pre;
+}
+
+/* Console output (knitr prefixes it with #>) */
+pre:not(.sourceCode) {
+  background: #ffffff;
+  border-left-color: var(--rule);
+}
+
+/* Pygments-like highlighting, muted */
+code span.kw, code span.cf { color: #1f4e79; font-weight: 600; }
+code span.fu { color: #6f42c1; }
+code span.st, code span.ch, code span.ss { color: #0a6640; }
+code span.dv, code span.fl, code span.bn, code span.dc { color: #a0522d; }
+code span.co { color: #6a737d; font-style: italic; }
+code span.ot, code span.at { color: #24292f; }
+code span.op { color: #444d56; }
+code span.cn { color: #a0522d; }
+
+/* ---- Tables ------------------------------------------------------------- */
+
+table {
+  font-family: var(--sans);
+  font-size: 0.86rem;
+  border-collapse: collapse;
+  margin: 1.2rem auto 1.6rem;
+  border-top: 1.5px solid var(--text);
+  border-bottom: 1.5px solid var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+thead th {
+  font-weight: 620;
+  border-bottom: 1px solid var(--text);
+  padding: 0.45rem 0.9rem;
+  vertical-align: bottom;
+}
+
+td { padding: 0.35rem 0.9rem; border: 0; vertical-align: top; }
+tbody tr:nth-child(even) { background: #fafbfc; }
+
+table caption, caption {
+  caption-side: top;
+  font-family: var(--sans);
+  font-size: 0.86rem;
+  color: var(--muted);
+  text-align: left;
+  padding-bottom: 0.5rem;
+}
+
+/* ---- Figures ------------------------------------------------------------ */
+
+body { counter-reset: figure; }
+
+figure, div.figure {
+  margin: 1.6rem 0 2rem;
+  text-align: center;
+}
+
+img {
+  max-width: 100%;
+  height: auto;
+  border: 0;
+}
+
+figcaption, p.caption {
+  counter-increment: figure;
+  font-family: var(--sans);
+  font-size: 0.85rem;
+  line-height: 1.5;
+  color: var(--muted);
+  text-align: left;
+  margin: 0.6rem auto 0;
+  max-width: 44rem;
+}
+
+figcaption::before, p.caption::before {
+  content: "Figure " counter(figure) ". ";
+  font-weight: 650;
+  color: var(--text);
+}
+
+/* ---- Notes and folded code ---------------------------------------------- */
+
+div.note {
+  font-family: var(--sans);
+  font-size: 0.92rem;
+  background: var(--accent-soft);
+  border-left: 3px solid var(--accent);
+  border-radius: 4px;
+  padding: 0.8rem 1.1rem;
+  margin: 1.4rem 0;
+}
+
+div.note p:last-child { margin-bottom: 0; }
+
+div.note .note-title, div.note strong:first-child { color: var(--accent); }
+
+details {
+  font-family: var(--sans);
+  font-size: 0.88rem;
+  margin: -0.8rem 0 1.6rem;
+}
+
+details summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-weight: 550;
+  padding: 0.2rem 0;
+}
+
+details[open] summary { margin-bottom: 0.4rem; }
+
+/* ---- Mathematics and lists ---------------------------------------------- */
+
+.math.display, mjx-container[display="true"] { margin: 0.9em 0 !important; }
+.MathJax_Display { margin: 0.9em 0 !important; }
+
+ul, ol { padding-left: 1.4rem; margin: 0 0 1.05em; }
+li { margin: 0.2rem 0; }
+
+blockquote {
+  margin: 1.2rem 0;
+  padding: 0 1rem;
+  color: var(--muted);
+  border-left: 3px solid var(--rule);
+}
+
+hr { border: 0; border-top: 1px solid var(--rule); margin: 2.5rem 0; }
+
+/* ---- References --------------------------------------------------------- */
+
+#refs, div.references {
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+div.csl-entry { margin-bottom: 0.6em; padding-left: 1.5em; text-indent: -1.5em; }
+
+/* ---- Small screens ------------------------------------------------------ */
+
+@media (max-width: 640px) {
+  body { font-size: 16px; padding: 1.5rem 1rem 3rem; }
+  h1.title { font-size: 1.6rem; }
+  pre { font-size: 0.75rem; }
+}
+
+@media print {
+  body { max-width: none; font-size: 11pt; }
+  #TOC { display: none; }
+  pre { white-space: pre-wrap; }
+}

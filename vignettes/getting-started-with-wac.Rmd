@@ -1,0 +1,958 @@
+---
+title: "Getting started with WAC"
+subtitle: "Clustering extremal dependence structures with Wasserstein distances between angular measures"
+author: "Kamal Gasser, Johan Segers and Francesco Ragone"
+bibliography: references.bib
+link-citations: true
+output:
+  rmarkdown::html_vignette:
+    toc: true
+    toc_depth: 2
+    number_sections: true
+    css: wac.css
+vignette: >
+  %\VignetteIndexEntry{Getting started with WAC}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>",
+  fig.align = "center",
+  fig.width = 7.5,
+  fig.height = 4.5,
+  out.width = "100%",
+  dpi = 144,
+  dev = if (requireNamespace("ragg", quietly = TRUE)) "ragg_png" else "png"
+)
+
+# A common visual identity for all figures of the vignette.
+ggplot2::theme_set(
+  ggplot2::theme_minimal(base_size = 11) +
+    ggplot2::theme(
+      plot.title = ggplot2::element_text(face = "bold", size = 12),
+      plot.subtitle = ggplot2::element_text(colour = "grey35"),
+      plot.title.position = "plot",
+      axis.title = ggplot2::element_text(colour = "grey20"),
+      axis.text = ggplot2::element_text(colour = "grey30"),
+      panel.grid.minor = ggplot2::element_blank(),
+      panel.grid.major = ggplot2::element_line(colour = "grey92"),
+      strip.text = ggplot2::element_text(face = "bold", size = 10.5),
+      legend.position = "bottom"
+    )
+)
+
+big <- function(x) format(x, big.mark = ",", scientific = FALSE, trim = TRUE)
+```
+
+# Introduction
+
+Many scientific questions concern not only whether several variables become
+large, but whether they become large *together*. Examples include concurrent
+losses across financial markets or heavy rainfall coinciding with snowmelt
+and high river discharge. Such compound events can have consequences far
+beyond what each variable would suggest on its own [@zscheischler2020].
+
+Standard clustering methods compare the bulk of the data. They may group
+entities that behave similarly under ordinary conditions even when their
+behaviour during extremes is very different. **WAC** instead clusters
+entities, such as markets or catchments, according to the joint behaviour of
+their variables during extreme events, as proposed by
+@gasser2026clustering. The approach has three ingredients:
+
+1. the **angular measure** of each entity, a nonparametric description of how
+   extreme magnitude is shared among its variables [@resnick2007];
+2. **Aitchison coordinates**, which map angular observations from the simplex
+   to a Euclidean space [@aitchison1982; @egozcue2003];
+3. the **1-Wasserstein distance** between the resulting distributions
+   [@villani2009], which feeds any distance-based clustering method.
+
+The workflow maps onto a small set of functions:
+
+| Step | What it does | Function |
+|:-----|:-------------|:---------|
+| 1 | Standardize margins, split observations into radius and angle, keep the extremes | `angular_data()` |
+| 2 | *Optional.* Keep one observation per extreme event in time series | `decluster_runs()` |
+| 3 | Wasserstein distances between angular measures | `angular_distance()` |
+| 4 | Partitioning around medoids or hierarchical clustering | `angular_cluster()` |
+| 5 | Display angular measures | `plot_angular_density()`, `plot_angular_simplex()` |
+
+Section 2 summarizes the methodology. Sections 4 and 5 apply it to two
+complementary data sets shipped with the package: a *bivariate* analysis of
+international equity markets and a *trivariate* analysis of
+rain, snowmelt and runoff extremes in Swiss catchments. Section 6 lists the
+choices to revisit when using your own data.
+
+# The methodology in brief
+
+This section introduces the notation used throughout. Proofs and asymptotic
+results are given by @gasser2026clustering.
+
+## From observations to angular measures
+
+Consider \(n\) entities. Entity \(i\) is observed through a \(p\)-variate
+series
+\(\boldsymbol{X}_{i,t}=(X_{i,t}^{(1)},\ldots,X_{i,t}^{(p)})\),
+\(t=1,\ldots,T_i\); the sample sizes \(T_i\) may differ between entities.
+
+**Marginal standardization.** Angular measures describe dependence
+separately from the marginal distributions, so every variable is first put
+on a common standard Pareto scale. With empirical ranks computed separately
+for each entity and variable,
+\[
+\widehat{Z}_{i,t}^{(j)}=\frac{1}{1-\widehat{U}_{i,t}^{(j)}},
+\qquad
+\widehat{U}_{i,t}^{(j)}=\frac{\operatorname{rank}\bigl(X_{i,t}^{(j)}\bigr)}{T_i+1}.
+\]
+The analysis is therefore invariant to strictly increasing transformations of
+the original variables. Large values must represent the extremes of interest:
+losses rather than returns, for example.
+
+**Radius and angle.** Using the \(L_1\)-norm, each standardized observation
+is split into a radial and an angular component,
+\[
+\widehat{R}_{i,t}=\sum_{j=1}^{p}\widehat{Z}_{i,t}^{(j)},
+\qquad
+\widehat{\boldsymbol{\Theta}}_{i,t}=\frac{\widehat{\boldsymbol{Z}}_{i,t}}{\widehat{R}_{i,t}}.
+\]
+The radius measures the overall magnitude of an observation; the angle,
+which lies in the unit simplex
+\(\Delta_{p-1}=\{\boldsymbol\theta\in[0,1]^p:\sum_j\theta^{(j)}=1\}\),
+records how this magnitude is shared among the variables.
+
+**Angular measure.** Under multivariate regular variation, the distribution
+of the angle given a large radius converges,
+\[
+\Pr\bigl(\boldsymbol{\Theta}_i\in A\mid R_i>r\bigr)\longrightarrow H_i(A),
+\qquad r\to\infty .
+\]
+The limit \(H_i\) is the **angular measure** of entity \(i\). It is estimated
+by the empirical distribution of the angles of the \(k_i\) observations whose
+radius exceeds a high threshold \(\widehat r_i\),
+\[
+\widehat{H}_i=\frac{1}{k_i}\sum_{t:\,\widehat{R}_{i,t}>\widehat{r}_i}
+\delta_{\widehat{\boldsymbol{\Theta}}_{i,t}} .
+\]
+In `angular_data()`, the threshold is an entity-specific empirical quantile
+of the radii, set by `extreme_fraction`; `extreme_fraction = 0.05` keeps the
+largest 5% of radii.
+
+**Reading the simplex.** For \(p=2\) the simplex is a segment: mass near its
+centre means that both variables tend to be extreme together, whereas mass
+near the endpoints means that extremes are dominated by one variable. For
+\(p=3\) the simplex is a triangle: vertices correspond to extremes of a
+single variable, edges to joint extremes of two variables and the interior
+to contributions from all three.
+
+## Aitchison coordinates
+
+Angles are compositions: positive vectors summing to one. Following
+@egozcue2003, WAC represents them in Euclidean coordinates. The centred
+log-ratio transform
+\[
+\operatorname{clr}(\boldsymbol\theta)=
+\Bigl(\log\frac{\theta^{(1)}}{g(\boldsymbol\theta)},\ldots,
+\log\frac{\theta^{(p)}}{g(\boldsymbol\theta)}\Bigr),
+\qquad
+g(\boldsymbol\theta)=\Bigl(\prod_{j=1}^{p}\theta^{(j)}\Bigr)^{1/p},
+\]
+maps the open simplex
+\(\Delta_{p-1}^{\circ}=\{\boldsymbol\theta\in(0,1)^p:\sum_j\theta^{(j)}=1\}\)
+onto the hyperplane of vectors whose components sum to zero. Expressing
+\(\operatorname{clr}(\boldsymbol\theta)\) in the orthonormal Helmert basis
+\[
+\boldsymbol e_j=\sqrt{\tfrac{j}{j+1}}\,
+\bigl(\underbrace{j^{-1},\ldots,j^{-1}}_{j},-1,0,\ldots,0\bigr),
+\qquad j=1,\ldots,p-1,
+\]
+gives the Aitchison coordinates
+\(A(\boldsymbol\theta)=\bigl(\langle\operatorname{clr}(\boldsymbol\theta),\boldsymbol e_1\rangle,\ldots,\langle\operatorname{clr}(\boldsymbol\theta),\boldsymbol e_{p-1}\rangle\bigr)\in\mathbb{R}^{p-1}\).
+Euclidean distances between these coordinates equal Aitchison distances
+\(\|\operatorname{clr}(\boldsymbol\theta_1)-\operatorname{clr}(\boldsymbol\theta_2)\|_2\)
+between the compositions. Because logarithms are involved, the methodology
+assumes that the angular measure is concentrated on the *open* simplex.
+
+In the bivariate case the map is one-dimensional,
+\[
+A(\boldsymbol\theta)=\frac{1}{\sqrt 2}\log\frac{\theta^{(1)}}{\theta^{(2)}},
+\]
+which is negative when the second variable dominates, zero for a balanced
+angle \((1/2,1/2)\) and positive when the first variable dominates. As
+Figure 1 shows, the transformation stretches the neighbourhoods of the
+simplex boundary, where distributions that look alike on the simplex can
+differ substantially.
+
+```{r aitchison-illustration, echo = FALSE, fig.height = 4.4, fig.cap = "Simulated bivariate angles under weak (left) and strong (right) extremal dependence, on the simplex (top) and in Aitchison coordinates (bottom); each column shows the same 500 angles. Under weak dependence the angles lie near the endpoints of the simplex, and the Aitchison map spreads them far apart; under strong dependence they stay close to the balanced value."}
+set.seed(1992)
+
+weak <- c(
+  stats::rbeta(250, shape1 = 2, shape2 = 25),
+  stats::rbeta(250, shape1 = 25, shape2 = 2)
+)
+strong <- stats::rbeta(500, shape1 = 30, shape2 = 30)
+
+panels <- c(
+  "Weak dependence: first angular component",
+  "Strong dependence: first angular component",
+  "Weak dependence: Aitchison coordinate",
+  "Strong dependence: Aitchison coordinate"
+)
+aitchison <- function(theta) log(theta / (1 - theta)) / sqrt(2)
+
+illustration <- data.frame(
+  panel = factor(rep(panels, each = 500), levels = panels),
+  value = c(weak, strong, aitchison(weak), aitchison(strong))
+)
+
+# Show the whole simplex [0, 1] in the top panels.
+simplex_range <- data.frame(
+  panel = factor(rep(panels[1:2], each = 2), levels = panels),
+  value = c(0, 1, 0, 1)
+)
+
+ggplot2::ggplot(illustration, ggplot2::aes(value)) +
+  ggplot2::geom_histogram(bins = 40, fill = "#1f4e79", colour = "white",
+                          linewidth = 0.15) +
+  ggplot2::geom_blank(data = simplex_range) +
+  ggplot2::facet_wrap(~ panel, scales = "free", ncol = 2) +
+  ggplot2::labs(x = NULL, y = NULL) +
+  ggplot2::theme(
+    axis.text.y = ggplot2::element_blank(),
+    panel.grid.major.y = ggplot2::element_blank(),
+    strip.text = ggplot2::element_text(face = "plain", size = 10)
+  )
+```
+
+## Wasserstein distances
+
+For two probability measures \(G_i\) and \(G_\ell\) on
+\(\mathbb{R}^{p-1}\), the 1-Wasserstein distance is the smallest average
+distance over which mass must be moved to turn one into the other,
+\[
+W_1(G_i,G_\ell)=\inf_{\pi\in\Pi(G_i,G_\ell)}
+\int\|\boldsymbol x-\boldsymbol y\|_2\,\mathrm{d}\pi(\boldsymbol x,\boldsymbol y),
+\]
+where \(\Pi(G_i,G_\ell)\) is the set of couplings with marginals \(G_i\) and
+\(G_\ell\) [@villani2009].
+
+WAC applies it to the empirical angular measures in Aitchison coordinates.
+If \(\widehat{\boldsymbol a}_{i,1},\ldots,\widehat{\boldsymbol a}_{i,k_i}\)
+are the Aitchison coordinates of the extreme angles of entity \(i\), each
+carrying mass \(1/k_i\), the Wasserstein–Aitchison dissimilarity is the
+value of a finite transport problem,
+\[
+\widehat d_{i\ell}=
+\min_{\boldsymbol\gamma\in\Gamma_{i\ell}}
+\sum_{r=1}^{k_i}\sum_{s=1}^{k_\ell}\gamma_{rs}
+\bigl\|\widehat{\boldsymbol a}_{i,r}-\widehat{\boldsymbol a}_{\ell,s}\bigr\|_2,
+\]
+where \(\Gamma_{i\ell}\) contains the nonnegative \(k_i\times k_\ell\)
+matrices with row sums \(1/k_i\) and column sums \(1/k_\ell\). The numbers of
+extremes need not be equal: the optimal plan may split the mass of one
+observation among several observations of the other entity. For \(p=2\) the
+distance reduces to
+\(\int_0^1|\widehat Q_i(u)-\widehat Q_\ell(u)|\,\mathrm{d}u\), with
+\(\widehat Q_i\) the empirical quantile function of the coordinates, which
+`angular_distance()` evaluates exactly. For \(p\ge 3\) the transport problem
+is solved with the network-flow algorithm of the **transport** package.
+Setting `geometry = "simplex"` instead compares the angles with Euclidean
+distances on the simplex.
+
+## Clustering and the number of clusters
+
+The \(n\times n\) matrix \(\widehat{\boldsymbol D}=(\widehat d_{i\ell})\)
+can be passed to any distance-based method. `angular_cluster()` provides
+partitioning around medoids (PAM) and hierarchical clustering
+[@kaufman1990finding]. We use PAM in both applications: each cluster is
+represented by its **medoid**, an observed entity whose angular measure is
+directly interpretable. The number of clusters \(K\) is guided by the average
+silhouette width [@rousseeuw1987silhouettes], which compares, for each
+entity, the average distance to its own cluster with the average distance to
+the nearest other cluster; larger values indicate better-separated clusters.
+
+# Installation
+
+WAC is available from its
+[GitHub repository](https://github.com/kamalgasser/wasserstein-angular-clustering):
+
+```{r install-wac, eval = FALSE}
+# install.packages("remotes")
+remotes::install_github(
+  "kamalgasser/wasserstein-angular-clustering",
+  dependencies = TRUE,
+  build_vignettes = TRUE
+)
+```
+
+```{r load-wac}
+library(WAC)
+```
+
+This vignette can then be reopened with
+`vignette("getting-started-with-wac", package = "WAC")`.
+
+# Application 1: international equity markets
+
+The first application is bivariate. It asks which national stock markets
+share the same kind of *extreme co-movement* with the United States market:
+when large losses occur, do they hit both markets together, or mostly one of
+them?
+
+## Data
+
+Daily closing prices of national equity indices were downloaded from
+[Yahoo Finance](https://finance.yahoo.com/) from January 2000 onwards;
+indices with fewer than 1,000 valid observations were excluded. Because
+financial returns show serial dependence and volatility clustering, each
+local return series and the United States series on the same trading days
+were filtered separately with an AR(1)–GARCH(1,1) model with Student \(t\)
+innovations. The packaged data contain the resulting standardized residuals,
+multiplied by \(-1\) so that **large values are large losses**:
+
+```{r finance-data}
+data("finance_data", package = "WAC")
+
+knitr::kable(utils::head(finance_data, 4), digits = 3, row.names = FALSE)
+```
+
+Column `X1` holds the United States loss innovations and `X2` those of the
+local market named in `name`.
+
+```{r finance-overview, include = FALSE}
+finance_n <- table(finance_data$name)
+```
+
+Each of the `r length(finance_n)` markets is one entity, observed between
+`r format(min(finance_data$date), "%B %Y")` and
+`r format(max(finance_data$date), "%B %Y")` on
+`r big(min(finance_n))` to `r big(max(finance_n))` trading days. These
+unequal sample sizes need no special treatment.
+
+## Angular data
+
+`angular_data()` standardizes both variables of every market to Pareto
+margins, computes radii and angles, and keeps the observations whose radius
+lies in the upper 5% of that market's radii:
+
+```{r finance-angular}
+finance_angular <- angular_data(
+  data = finance_data,
+  id = "name",
+  vars = c("X1", "X2"),
+  margins = "empirical",
+  extreme_fraction = 0.05
+)
+```
+
+```{r finance-angular-counts, include = FALSE}
+finance_k <- vapply(finance_angular, function(m) sum(m$extreme), integer(1))
+```
+
+Each market contributes between `r min(finance_k)` and `r max(finance_k)`
+extreme angles (median `r stats::median(finance_k)`). The first angular
+component is the share of the extreme loss attributable to the United States,
+the second the share attributable to the local market. Printing
+`finance_angular` lists the sample size, number of extremes and threshold of
+every market.
+
+## Wasserstein–Aitchison distances
+
+```{r finance-distance}
+finance_distance <- angular_distance(finance_angular, geometry = "aitchison")
+```
+
+The result is an ordinary `dist` object with
+`r big(length(finance_distance))` pairwise distances. Rather than printing
+it, Figure 2 displays it as a heatmap. Markets are ordered with an
+average-linkage dendrogram so that similar markets are adjacent; this
+ordering is used only for display.
+
+```{r finance-heatmap, echo = FALSE, fig.width = 7.5, fig.height = 7.2, fig.cap = "Wasserstein–Aitchison distances between the angular measures of the 39 markets. Darker cells indicate more similar extremal co-movement with the United States. The two dark diagonal blocks reveal two groups of markets."}
+# Market identifiers use dots instead of spaces (e.g. "Hong.Kong").
+market_label <- function(x) gsub(".", " ", x, fixed = TRUE)
+
+finance_matrix <- as.matrix(finance_distance)
+dimnames(finance_matrix) <- lapply(dimnames(finance_matrix), market_label)
+market_order <- rownames(finance_matrix)[
+  stats::hclust(finance_distance, method = "average")$order
+]
+
+heatmap_data <- as.data.frame(as.table(finance_matrix))
+names(heatmap_data) <- c("market_1", "market_2", "distance")
+heatmap_data$market_1 <- factor(heatmap_data$market_1, levels = market_order)
+heatmap_data$market_2 <- factor(heatmap_data$market_2,
+                                levels = rev(market_order))
+
+ggplot2::ggplot(
+  heatmap_data,
+  ggplot2::aes(market_1, market_2, fill = distance)
+) +
+  ggplot2::geom_raster() +
+  ggplot2::scale_fill_gradient(
+    low = "#0b2a4a",
+    high = "#f3f6fa",
+    name = "Distance"
+  ) +
+  ggplot2::coord_fixed() +
+  ggplot2::labs(x = NULL, y = NULL) +
+  ggplot2::theme(
+    axis.text.x = ggplot2::element_text(angle = 90, hjust = 1, vjust = 0.5,
+                                        size = 7),
+    axis.text.y = ggplot2::element_text(size = 7),
+    panel.grid = ggplot2::element_blank(),
+    legend.position = "right",
+    legend.key.height = grid::unit(1.6, "cm")
+  )
+```
+
+<details><summary>Show the code of Figure 2</summary>
+
+```{r finance-heatmap-code, ref.label = "finance-heatmap", eval = FALSE}
+```
+
+</details>
+
+## Number of clusters
+
+We fit PAM for \(K=2,\ldots,10\) and record the average silhouette width:
+
+```{r finance-select-k}
+candidate_k <- 2:10
+
+finance_silhouette <- vapply(
+  candidate_k,
+  function(k) angular_cluster(finance_distance, k = k)$model$silinfo$avg.width,
+  numeric(1)
+)
+
+best_k <- candidate_k[which.max(finance_silhouette)]
+finance_cluster <- angular_cluster(finance_distance, k = best_k)
+finance_medoids <- finance_cluster$model$medoids
+```
+
+```{r finance-silhouette-plot, echo = FALSE, fig.width = 6.5, fig.height = 3.2, out.width = "82%", fig.cap = "Average silhouette width of the PAM partitions of the 39 markets. The largest value, marked in vermillion, selects the number of clusters."}
+silhouette_plot <- function(k, width, selected) {
+  plot_data <- data.frame(k = k, width = width)
+
+  ggplot2::ggplot(plot_data, ggplot2::aes(k, width)) +
+    ggplot2::geom_line(colour = "grey60", linewidth = 0.6) +
+    ggplot2::geom_point(colour = "#1f4e79", size = 2.2) +
+    ggplot2::geom_point(
+      data = plot_data[plot_data$k == selected, ],
+      colour = "#D55E00",
+      size = 3.6
+    ) +
+    ggplot2::scale_x_continuous(breaks = k) +
+    ggplot2::labs(x = "Number of clusters, K",
+                  y = "Average silhouette width")
+}
+
+silhouette_plot(candidate_k, finance_silhouette, best_k)
+```
+
+The silhouette criterion selects \(K=`r best_k`\), as in
+@gasser2026clustering.
+
+## The two groups of markets
+
+```{r finance-membership, echo = FALSE}
+finance_groups <- split(names(finance_cluster$cluster), finance_cluster$cluster)
+
+knitr::kable(
+  data.frame(
+    Cluster = paste0("C", names(finance_groups)),
+    Size = lengths(finance_groups),
+    Medoid = finance_medoids,
+    Markets = vapply(
+      finance_groups,
+      function(m) paste(sort(market_label(m)), collapse = ", "),
+      character(1)
+    )
+  ),
+  row.names = FALSE,
+  caption = "Market clusters obtained by PAM. The medoid is the market whose
+  angular measure is most representative of its cluster."
+)
+```
+
+PAM operates on the full distance matrix. To *see* the partition, classical
+multidimensional scaling (MDS) places the markets in the plane so that
+Euclidean distances approximate the Wasserstein–Aitchison distances
+(Figure 4).
+
+```{r finance-mds, echo = FALSE, fig.width = 7.5, fig.height = 5, fig.cap = "Two-dimensional classical multidimensional scaling of the Wasserstein–Aitchison distances. Colours and symbols indicate the PAM clusters; circled markets are the medoids. Nearby markets have similar extremal co-movement with the United States."}
+cluster_colours <- c("1" = "#0072B2", "2" = "#D55E00")
+cluster_shapes <- c("1" = 16, "2" = 17)
+
+finance_mds <- stats::cmdscale(finance_distance, k = 2)
+mds_data <- data.frame(
+  market = market_label(rownames(finance_mds)),
+  MDS1 = finance_mds[, 1],
+  MDS2 = finance_mds[, 2],
+  cluster = factor(finance_cluster$cluster[rownames(finance_mds)])
+)
+
+ggplot2::ggplot(
+  mds_data,
+  ggplot2::aes(MDS1, MDS2, colour = cluster, shape = cluster)
+) +
+  ggplot2::geom_point(size = 2.6) +
+  ggplot2::geom_point(
+    data = mds_data[mds_data$market %in% market_label(finance_medoids), ],
+    shape = 21, size = 6, stroke = 0.9, colour = "black"
+  ) +
+  ggrepel::geom_text_repel(
+    ggplot2::aes(label = market),
+    size = 2.9,
+    seed = 1992,
+    max.overlaps = Inf,
+    min.segment.length = 0.3,
+    segment.colour = "grey70",
+    show.legend = FALSE
+  ) +
+  ggplot2::scale_colour_manual(values = cluster_colours,
+                               labels = c("C1", "C2")) +
+  ggplot2::scale_shape_manual(values = cluster_shapes,
+                              labels = c("C1", "C2")) +
+  ggplot2::labs(x = "MDS coordinate 1", y = "MDS coordinate 2",
+                colour = "Cluster", shape = "Cluster")
+```
+
+<details><summary>Show the code of Figure 4</summary>
+
+```{r finance-mds-code, ref.label = "finance-mds", eval = FALSE}
+```
+
+</details>
+
+## Interpreting the clusters through their medoids
+
+The angular densities of the medoids summarize the two regimes. The
+horizontal axis is the share of the extreme loss due to the United States
+market.
+
+```{r finance-medoid-densities, fig.width = 7, fig.height = 3.8, out.width = "90%", fig.cap = "Boundary-corrected kernel estimates of the angular densities of the two medoids. Mass near one half indicates losses shared by both markets; mass near zero or one indicates losses dominated by one market."}
+plot_angular_density(
+  finance_angular,
+  entities = finance_medoids,
+  variable_labels = c("United States", "local market")
+) +
+  ggplot2::scale_colour_manual(values = unname(cluster_colours)) +
+  ggplot2::scale_fill_manual(values = unname(cluster_colours)) +
+  ggplot2::labs(title = NULL, subtitle = NULL, colour = "Medoid",
+                fill = "Medoid") +
+  ggplot2::theme_get()  # the theme used throughout this vignette
+```
+
+The `r finance_medoids[1]` medoid places more mass near the centre: extreme
+losses tend to be shared between that market and the United States. The
+`r finance_medoids[2]` medoid places more mass near the endpoints: extreme
+losses are more often dominated by one of the two markets. As discussed by
+@gasser2026clustering, the first cluster contains most North American, South
+American and European markets together with Australia and New Zealand, and the
+second is composed primarily of Asian markets.
+
+# Application 2: rain, snowmelt and runoff in Swiss catchments
+
+The second application is trivariate and environmental. It shows how the same
+workflow handles time series with many tied values and serially dependent
+extremes, and how clusters can be mapped and interpreted with variables that
+were *not* used to build them.
+
+## Scientific question
+
+Floods in Alpine regions can be triggered by intense rain, by snowmelt or by
+both. We ask whether catchments can be grouped according to the *complete*
+extremal dependence between three event-scale variables: liquid precipitation
+\(L\), snowpack depletion \(M\) and runoff response \(Q^\star\).
+Rainfall-driven catchments should concentrate their angular mass near the
+\(L\)–\(Q^\star\) edge of the triangle, snow-influenced catchments should place
+more mass towards the \(M\) vertex and the \(M\)–\(Q^\star\) edge. Elevation,
+climate and geography are deliberately left out of the clustering and used
+only afterwards for interpretation.
+
+## Data
+
+The data are derived from the observation-based time series of CAMELS-CH
+version 0.8 [@hoge2023camelsch; @hoge2023camelschdata], distributed under the
+CC BY 4.0 licence. For catchment \(i\) and day \(t\), with daily
+precipitation \(p\), mean air temperature \(T\), snow water equivalent \(s\)
+and specific discharge \(q\),
+\[
+L_{i,t}=\sum_{j=0}^{2}p_{i,t-j}\,f(T_{i,t-j}),
+\qquad
+M_{i,t}=\bigl(s_{i,t-3}-s_{i,t}\bigr)_+,
+\qquad
+Q^\star_{i,t}=\max_{h\in\{0,1,2\}}q_{i,t+h},
+\]
+where \(f(T)=\min\{1,\max(0,T/2)\}\) is the fraction of precipitation falling
+as rain (zero below 0 °C, one above 2 °C). The three-day window reflects the
+typical time scale of flood-triggering precipitation in Switzerland
+[@froidevaux2015flood]; \(M\) is a proxy for snowpack water release, not a
+measured melt flux.
+
+Three data sets contain everything needed:
+
+```{r catchment-data}
+data("catchment_data", "catchment_attributes", "catchment_boundaries",
+     package = "WAC")
+
+knitr::kable(utils::head(catchment_data, 4), digits = 2, row.names = FALSE)
+```
+
+The columns `rain`, `melt` and `runoff` contain \(L\) (mm), \(M\) (mm) and
+\(Q^\star\) (mm/day); the date \(t\) is the last day of the rain window and
+the first day of the runoff window.
+
+```{r catchment-overview, include = FALSE}
+catchment_n <- table(catchment_data$catchment)
+zero_share <- function(v) mean(catchment_data[[v]] == 0)
+```
+
+`catchment_data` holds `r big(nrow(catchment_data))` complete days for
+`r length(catchment_n)` catchments between
+`r format(min(catchment_data$date), "%e %B %Y")` and
+`r format(max(catchment_data$date), "%e %B %Y")`, the period in which snow
+water equivalent is available. These are the catchments retained in
+@gasser2026clustering on the basis of data availability alone.
+`catchment_attributes` adds names, locations and four physical attributes,
+and `catchment_boundaries` contains simplified catchment outlines for maps.
+The documentation of each data set (for example `?catchment_data`) gives the
+sources and the selection rule; `data-raw/camels_ch.R` in the package sources
+reproduces them from the original archive.
+
+## Preparing the angular data
+
+Two features of these series require care, and both are handled by the
+package.
+
+**Tied values.** `r round(100 * zero_share("rain"))`% of the rain values and
+`r round(100 * zero_share("melt"))`% of the melt values are exactly zero.
+Average ranks would give all of them the same Pareto value, creating
+artificial point masses in the angles. As in the paper, ties are broken at
+random within each tie block (`ties = "random"`). The `seed` makes this
+reproducible; a separate seed is derived for each catchment, so a
+catchment's result does not depend on the others. We also use the quantile
+convention of the paper for the radial threshold (`quantile_type = 8`).
+
+**Serial dependence.** Three-day windows overlap, so a single flood produces
+several consecutive extreme days. `decluster_runs()` merges exceedances
+separated by at most `run_length` days into one event and keeps only the day
+with the largest radius [@sabourin2015combining].
+
+```{r catchment-angular}
+catchment_angular <- angular_data(
+  catchment_data,
+  id = "catchment",
+  vars = c("rain", "melt", "runoff"),
+  extreme_fraction = 0.05,
+  ties = "random",
+  seed = 1992,
+  quantile_type = 8
+)
+
+catchment_events <- decluster_runs(
+  catchment_angular,
+  time = catchment_data$date,
+  run_length = 3
+)
+```
+
+```{r catchment-event-counts, include = FALSE}
+n_exceed <- vapply(catchment_events, function(e) e$n_exceedances, integer(1))
+n_events <- vapply(catchment_events, function(e) sum(e$extreme), integer(1))
+```
+
+Across catchments, the `r big(sum(n_exceed))` radial exceedances reduce to
+`r big(sum(n_events))` events, between `r min(n_events)` and
+`r max(n_events)` per catchment (median `r stats::median(n_events)`).
+Figure 6 illustrates the declustering for one catchment.
+
+```{r catchment-declustering, echo = FALSE, fig.width = 7.5, fig.height = 3.3, fig.cap = "Declustering in catchment 2181 during 2005. Grey: daily radial component on a logarithmic scale; dashed line: radial threshold. Exceedances separated by at most three days form one event (shaded spans), represented only by its largest radius (vermillion)."}
+example_id <- "2181"
+example <- catchment_angular[[example_id]]
+example_dates <- catchment_data$date[catchment_data$catchment == example_id]
+example_kept <- catchment_events[[example_id]]$extreme
+
+series <- data.frame(
+  date = example_dates,
+  radial = example$radial,
+  exceedance = example$extreme,
+  kept = example_kept
+)
+series <- series[format(series$date, "%Y") == "2005", ]
+
+runs <- series[series$exceedance, ]
+runs$event <- cumsum(c(TRUE, diff(as.numeric(runs$date)) > 3))
+spans <- do.call(rbind, lapply(split(runs, runs$event), function(r) {
+  data.frame(start = min(r$date) - 0.5, end = max(r$date) + 0.5)
+}))
+
+ggplot2::ggplot(series, ggplot2::aes(date, radial)) +
+  ggplot2::geom_rect(
+    data = spans,
+    ggplot2::aes(xmin = start, xmax = end, ymin = 1, ymax = 1e6),
+    inherit.aes = FALSE,
+    fill = "#e8eef5"
+  ) +
+  ggplot2::geom_line(colour = "grey60", linewidth = 0.3) +
+  ggplot2::geom_hline(yintercept = example$threshold, linetype = "dashed",
+                      colour = "grey25", linewidth = 0.4) +
+  ggplot2::geom_point(data = runs, colour = "#1f4e79", size = 1.2) +
+  ggplot2::geom_point(data = series[series$kept, ], colour = "#D55E00",
+                      size = 2.6) +
+  ggplot2::scale_y_log10() +
+  ggplot2::scale_x_date(date_breaks = "2 months", date_labels = "%b") +
+  ggplot2::coord_cartesian(ylim = range(series$radial)) +
+  ggplot2::labs(x = NULL, y = "Radial component")
+```
+
+<details><summary>Show the code of Figure 6</summary>
+
+```{r catchment-declustering-code, ref.label = "catchment-declustering", eval = FALSE}
+```
+
+</details>
+
+## Wasserstein–Aitchison distances
+
+With three variables, each of the `r big(choose(length(catchment_n), 2))`
+pairwise distances requires solving a transport problem. The computation
+takes several minutes, so the resulting matrix is shipped with the package as
+`catchment_distance`; it was produced by exactly this call:
+
+```{r catchment-distance-full, eval = FALSE}
+catchment_distance <- angular_distance(catchment_events, geometry = "aitchison")
+```
+
+```{r catchment-distance}
+data("catchment_distance", package = "WAC")
+```
+
+Recomputing a few distances confirms that the stored matrix matches the
+angular data prepared above:
+
+```{r catchment-distance-check}
+check_ids <- c("2009", "2181", "2210", "2269")
+
+all.equal(
+  as.matrix(angular_distance(catchment_events[check_ids])),
+  as.matrix(catchment_distance)[check_ids, check_ids],
+  check.attributes = FALSE
+)
+```
+
+## Clustering
+
+As for the markets, PAM is fitted for a range of \(K\):
+
+```{r catchment-select-k}
+catchment_k <- 2:6
+
+catchment_silhouette <- vapply(
+  catchment_k,
+  function(k) angular_cluster(catchment_distance, k = k)$model$silinfo$avg.width,
+  numeric(1)
+)
+```
+
+```{r catchment-silhouette-plot, echo = FALSE, fig.width = 6.5, fig.height = 3.2, out.width = "82%", fig.cap = "Average silhouette width of the PAM partitions of the 182 catchments. Two and three clusters are almost equally supported; two clusters, marked in vermillion, are retained following the stability analysis of the paper."}
+silhouette_plot(catchment_k, catchment_silhouette, 2)
+```
+
+The silhouette widths for \(K=2\) and \(K=3\) are almost identical
+(`r sprintf("%.3f", catchment_silhouette[1])` and
+`r sprintf("%.3f", catchment_silhouette[2])`), and modest in absolute terms.
+@gasser2026clustering found the two-cluster partition to be much more stable
+across radial thresholds and declustering run lengths, and retained
+\(K=2\). We do the same:
+
+```{r catchment-cluster}
+catchment_cluster <- angular_cluster(catchment_distance, k = 2)
+catchment_medoids <- catchment_cluster$model$medoids
+
+catchment_cluster
+```
+
+## Where are the clusters?
+
+Figure 8 places every catchment on the map. Geographical position was not
+used by the clustering.
+
+```{r catchment-map, echo = FALSE, fig.width = 7.5, fig.height = 5, fig.cap = "Spatial distribution of the two extremal-dependence clusters. Each symbol lies inside its catchment, whose simplified outline is drawn in grey (catchments are nested). Circled symbols are the medoids, catchments 2210 (C1) and 2181 (C2)."}
+map_points <- catchment_attributes
+map_points$cluster <- factor(catchment_cluster$cluster[map_points$catchment])
+map_points$medoid <- map_points$catchment %in% catchment_medoids
+
+ggplot2::ggplot() +
+  ggplot2::geom_polygon(
+    data = catchment_boundaries,
+    ggplot2::aes(lon, lat, group = piece),
+    fill = NA,
+    colour = "grey78",
+    linewidth = 0.2
+  ) +
+  ggplot2::geom_point(
+    data = map_points,
+    ggplot2::aes(lon, lat, colour = cluster, shape = cluster),
+    size = 2.1
+  ) +
+  ggplot2::geom_point(
+    data = map_points[map_points$medoid, ],
+    ggplot2::aes(lon, lat),
+    shape = 21, size = 5.2, stroke = 0.9, colour = "black"
+  ) +
+  ggplot2::scale_colour_manual(values = cluster_colours,
+                               labels = c("C1", "C2")) +
+  ggplot2::scale_shape_manual(values = cluster_shapes,
+                              labels = c("C1", "C2")) +
+  ggplot2::coord_quickmap() +
+  ggplot2::labs(x = NULL, y = NULL, colour = "Cluster", shape = "Cluster") +
+  ggplot2::theme(panel.grid.major = ggplot2::element_line(colour = "grey95"),
+                 axis.text = ggplot2::element_text(size = 8))
+```
+
+<details><summary>Show the code of Figure 8</summary>
+
+```{r catchment-map-code, ref.label = "catchment-map", eval = FALSE}
+```
+
+</details>
+
+The partition shows a broad spatial organization without forming strictly
+contiguous regions: neighbouring, and even nested, catchments may belong to
+different clusters. Since locations were not used, this organization reflects
+an association with regional hydroclimatic conditions rather than a
+reproduction of geographical proximity [@gasser2026clustering].
+
+## What distinguishes the clusters?
+
+The medoids show the two extremal-dependence regimes directly on the simplex
+(Figure 9). As a compact numerical summary, each panel also reports the
+pairwise coefficients
+\(\widehat\chi_{ab}=3k^{-1}\sum_{r}\min(\widehat\Theta_{r}^{(a)},\widehat\Theta_{r}^{(b)})\)
+used in the paper, computed from the \(k\) declustered events of the medoid.
+
+```{r catchment-medoids, fig.width = 7.5, fig.height = 3.9, fig.cap = "Declustered extreme angles of the two medoids. The vertices correspond to dominance of liquid rain (L), snowpack depletion (M) and runoff (Q*). Points along an edge are events in which two variables dominate; interior points involve all three. Coordinates are shares of Pareto-standardized variables, not water-budget fractions."}
+pairwise_chi <- function(theta) {
+  chi <- function(a, b) 3 * mean(pmin(theta[, a], theta[, b]))
+  sprintf("χ(L,M) = %.2f   χ(L,Q*) = %.2f   χ(M,Q*) = %.2f",
+          chi(1, 2), chi(1, 3), chi(2, 3))
+}
+
+panel_labels <- vapply(
+  seq_along(catchment_medoids),
+  function(c) {
+    theta <- catchment_events[[catchment_medoids[c]]]$theta_extreme
+    paste0("C", c, ": catchment ", catchment_medoids[c],
+           " (", nrow(theta), " events)\n", pairwise_chi(theta))
+  },
+  character(1)
+)
+names(panel_labels) <- catchment_medoids
+
+plot_angular_simplex(
+  catchment_events,
+  entities = catchment_medoids,
+  variable_labels = c("L", "M", "Q*"),
+  facet = TRUE,
+  point_size = 1.3,
+  alpha = 0.6
+) +
+  ggplot2::facet_wrap(~ entity, labeller = ggplot2::as_labeller(panel_labels)) +
+  ggplot2::scale_colour_manual(values = unname(cluster_colours),
+                               guide = "none") +
+  ggplot2::labs(title = NULL, subtitle = NULL) +
+  ggplot2::theme(strip.text = ggplot2::element_text(size = 9.5,
+                                                    lineheight = 1.25))
+```
+
+The C2 medoid concentrates its extreme angles along the rain–runoff edge and
+has by far the largest rain–runoff coefficient: it represents a
+rainfall-driven regime. The C1 medoid is more dispersed: besides rain–runoff
+events, it shows comparatively frequent melt-related events along the
+melt–runoff edge and in the interior, and larger rain–melt and melt–runoff
+coefficients.
+
+Finally, four CAMELS-CH attributes that played no role in the clustering
+support this interpretation (Figure 10): C1 catchments are typically higher
+and steeper, receive a larger fraction of their precipitation as snow and
+reach half of their annual discharge later in the hydrological year, whereas
+C2 contains lower catchments with smaller snow fractions.
+
+```{r catchment-attributes, echo = FALSE, fig.width = 7.5, fig.height = 4.6, fig.cap = "Catchment attributes by cluster. Boxes show quartiles; points are individual catchments. None of these attributes was used to construct the clusters."}
+attribute_labels <- c(
+  elev_mean = "Mean elevation (m a.s.l.)",
+  frac_snow = "Fraction of precipitation as snow",
+  slope_mean = "Mean slope (degrees)",
+  hfd_mean = "Half-flow date (days after 1 October)"
+)
+
+attribute_data <- do.call(rbind, lapply(names(attribute_labels), function(a) {
+  data.frame(
+    attribute = attribute_labels[[a]],
+    cluster = factor(catchment_cluster$cluster[catchment_attributes$catchment]),
+    value = catchment_attributes[[a]]
+  )
+}))
+attribute_data$attribute <- factor(attribute_data$attribute,
+                                   levels = attribute_labels)
+
+ggplot2::ggplot(attribute_data, ggplot2::aes(cluster, value, colour = cluster)) +
+  ggplot2::geom_boxplot(outlier.shape = NA, width = 0.5, linewidth = 0.4,
+                        colour = "grey30") +
+  ggplot2::geom_jitter(ggplot2::aes(shape = cluster), width = 0.15,
+                       height = 0, size = 1.3, alpha = 0.7) +
+  ggplot2::facet_wrap(~ attribute, scales = "free_y", nrow = 1,
+                      labeller = ggplot2::label_wrap_gen(width = 20)) +
+  ggplot2::scale_x_discrete(labels = c("C1", "C2")) +
+  ggplot2::scale_colour_manual(values = cluster_colours, guide = "none") +
+  ggplot2::scale_shape_manual(values = cluster_shapes, guide = "none") +
+  ggplot2::labs(x = NULL, y = NULL) +
+  ggplot2::theme(panel.grid.major.x = ggplot2::element_blank(),
+                 strip.text = ggplot2::element_text(size = 9))
+```
+
+<details><summary>Show the code of Figure 10</summary>
+
+```{r catchment-attributes-code, ref.label = "catchment-attributes", eval = FALSE}
+```
+
+</details>
+
+The sensitivity of this partition to the radial threshold and the
+declustering run length is examined in @gasser2026clustering.
+
+# Using WAC with your own data
+
+The two applications cover most situations. When adapting them, check the
+following points.
+
+- **Data layout.** One row per entity and time point, an identifier column
+  and one numeric column per variable, without missing values. Orient every
+  variable so that *large* values are the extremes of interest.
+- **Threshold.** `extreme_fraction` trades bias (too many non-extreme
+  observations) against variance (too few angles). Make sure every entity
+  keeps enough extremes, and check that conclusions persist for nearby
+  values.
+- **Ties.** If some variables have point masses, for example zeros, use
+  `ties = "random"` with a `seed`.
+- **Serial dependence.** For time series, filter the series (as for the
+  markets) or decluster the exceedances with `decluster_runs()` (as for the
+  catchments).
+- **Number of clusters.** Use the silhouette width as a guide, and prefer
+  partitions that are stable under reasonable changes of the threshold and
+  declustering settings.
+- **Interpretation.** Examine the medoids with `plot_angular_density()`
+  (two variables) or `plot_angular_simplex()` (three variables), and relate
+  the clusters to external information that was not used to build them.
+
+The package also provides `simulate_asymmetric_trivariate()` and
+`asymmetric_trivariate_model()`, which generate trivariate data with
+asymmetric angular measures, for example to run simulation studies.
+
+# References {-}
+
+<div id="refs"></div>

@@ -1,0 +1,7 @@
+"scenario_id","truth","family","difficulty","scenario_label","effect","total_sample_size","validation_size","n_replications","n_valid","n_rejected","rejection_rate","ci_lower","ci_upper","mean_p_value","median_runtime_seconds","fallback_rate"
+"null_bimodal","Null","Bimodal","Null","Symmetric bimodal mixture",NA,100,50,1000,1000,49,0.049,0.0372610346473606,0.0641907015066101,0.492064537676816,0,0
+"null_gaussian","Null","Gaussian","Null","Gaussian",NA,100,50,1000,1000,43,0.043,0.0320786534117134,0.057419003844084,0.513439911084676,0,0
+"null_t5","Null","Student t","Null","Standardized Student t(5)",NA,100,50,1000,1000,41,0.041,0.0303649710820983,0.0551479932076413,0.477631401062374,0,0
+"null_bimodal","Null","Bimodal","Null","Symmetric bimodal mixture",NA,1000,500,1000,1000,48,0.048,0.0363933010208079,0.0630660886501339,0.484352856661197,0.0100000000000016,0
+"null_gaussian","Null","Gaussian","Null","Gaussian",NA,1000,500,1000,1000,44,0.044,0.0329382145884185,0.0585517891504078,0.508907564061727,0.00999999999999979,0
+"null_t5","Null","Student t","Null","Standardized Student t(5)",NA,1000,500,1000,1000,58,0.058,0.0451332782349982,0.0742495762662325,0.493147608127953,0.00999999999999979,0

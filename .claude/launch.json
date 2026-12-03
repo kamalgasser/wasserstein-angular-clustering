@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "vignette",
+      "runtimeExecutable": "C:\\Users\\kgasser\\AppData\\Local\\Programs\\R\\R-4.6.0\\bin\\Rscript.exe",
+      "runtimeArgs": ["-e", "httpuv::runStaticServer('deliverables', port = 8765, browse = FALSE)"],
+      "port": 8765
+    }
+  ]
+}

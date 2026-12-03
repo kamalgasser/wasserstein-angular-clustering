@@ -1,0 +1,21 @@
+Asymptotic MMD homogeneity test: p = 2
+
+Kernel implementation: rff
+Number of frequencies: 32
+Number of resulting RFF features: 64
+Entities per test: 3
+Nominal level: 0.05
+Replications per setting: 1000
+Sample sizes before splitting: 100, 1000
+Train fraction: 0.5
+
+Main outputs:
+  raw/simulation_results.rds
+  raw/simulation_results.csv
+  summaries/type1_error_summary.csv
+  summaries/power_summary.csv
+  figures/type1_error.pdf
+  figures/power.pdf
+  figures/null_pvalue_histograms.pdf
+
+Davies fallback proportion: 0.0178333333333333
