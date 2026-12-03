@@ -1,7 +1,7 @@
 ---
 title: "Getting started with WAC"
 subtitle: "Clustering extremal dependence structures with Wasserstein distances between angular measures"
-author: "Kamal Gasser, Johan Segers and Francesco Ragone"
+author: "Kamal Gasser, Francesco Ragone and Johan Segers"
 bibliography: references.bib
 link-citations: true
 output:
